@@ -1,9 +1,13 @@
 //// Animator -- an application for program-generated drawings.
 
 import builtins
+import data
 import drawing
 import editor
 import errors
+import gleam/float
+import gleam/int
+import gleam/list
 import gleam/result
 import gleam/string
 import lustre
@@ -11,8 +15,10 @@ import lustre/attribute as attr
 import lustre/effect.{type Effect}
 import lustre/element.{type Element}
 import lustre/element/html
+import lustre/element/keyed
 import lustre/event
 import parser
+import render
 import shape.{type Path}
 
 /// Your app's public address, once you've deployed it in Problem 13, such as
@@ -39,11 +45,21 @@ pub type Model {
     // Whether the code editor is shown.
     code_open: Bool,
     output: String,
+    shape_slider: Int,
+    speed: Float,
+    library: data.Library,
+    editor_generation: Int,
+    select_generation: Int,
   )
 }
 
 pub type Msg {
   SetCode(String)
+  EditorChanged(Int, String)
+  SetShape(String)
+  SetSpeed(String)
+  SelectDrawing(String)
+  ResetClock
 
   // Layout controls
   ToggleCode
@@ -52,12 +68,19 @@ pub type Msg {
 // ── Init ───────────────────────────────────────────────────────────────────────
 
 pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
+  let library = data.load()
+  let source = data.source(library)
+  let model = Model(source, True, "", 10, 1.0, library, 0, 0)
+  let #(model, draw_effect) = redraw(model, True)
   #(
-    Model(source: "", code_open: True, output: ""),
-    // Effects that happen automatically at the start go here.
+    model,
     effect.batch([
-      editor.mount(default_code, SetCode),
-      effect.from(fn(dispatch) { dispatch(SetCode(default_code)) }),
+      editor.mount(source, fn(text) { EditorChanged(0, text) }),
+      draw_effect,
+      effect.from(fn(_) {
+        render.set_speed(1.0)
+        data.save(library)
+      }),
     ]),
   )
 }
@@ -76,24 +99,82 @@ fn run_source(shape_slider: Int, source: String) -> Result(List(Path), String) {
 
 // ── Update ─────────────────────────────────────────────────────────────────────
 
+// The canvas owns its clock. Only editing or opening code resets it;
+// shape changes preserve the current playback position.
+fn redraw(model: Model, reset: Bool) -> #(Model, Effect(Msg)) {
+  let #(paths, message) = case run_source(model.shape_slider, model.source) {
+    Ok(paths) -> #(list.map(paths, fn(path) {
+      render.render_path(path, "#89ddff")
+    }), "")
+    Error(message) -> #([], message)
+  }
+  #(
+    Model(..model, output: message),
+    effect.from(fn(_) {
+      render.set_drawing(paths)
+      case reset {
+        True -> render.reset_clock()
+        False -> Nil
+      }
+    }),
+  )
+}
+
+fn edit_code(model: Model, text: String) -> #(Model, Effect(Msg)) {
+  let library = data.edit(model.library, text)
+  let #(model, draw_effect) = redraw(
+    Model(..model, source: text, library: library), True,
+  )
+  #(model, effect.batch([draw_effect, effect.from(fn(_) { data.save(library) })]))
+}
+
+fn open_drawing(model: Model, library: data.Library) -> #(Model, Effect(Msg)) {
+  let source = data.source(library)
+  let generation = model.editor_generation + 1
+  let #(model, draw_effect) = redraw(Model(..model,
+    library: library, source: source, editor_generation: generation,
+    select_generation: model.select_generation + 1,
+  ), True)
+  #(model, effect.batch([
+    editor.mount(source, fn(text) { EditorChanged(generation, text) }),
+    draw_effect,
+    effect.from(fn(_) { data.save(library) }),
+  ]))
+}
+
 pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
   case msg {
     ToggleCode -> #(Model(..model, code_open: !model.code_open), effect.none())
-
-    // After each keystroke in the editor, evaluate user code and report errors.
-    SetCode(text) ->
-      case run_source(10, text) {
-        // Parsed and evaluated: show the result.
-        Ok(paths) -> #(
-          Model(..model, output: string.inspect(paths), source: text),
-          effect.none(),
-        )
-        // Broken (parse or evaluation): show the error.
-        Error(msg) -> #(
-          Model(..model, output: msg, source: text),
-          effect.none(),
-        )
+    SetCode(text) -> edit_code(model, text)
+    EditorChanged(generation, text) -> case generation == model.editor_generation {
+      True -> edit_code(model, text)
+      False -> #(model, effect.none())
+    }
+    SetShape(value) -> case int.parse(value) {
+      Ok(n) -> redraw(Model(..model, shape_slider: n), False)
+      Error(_) -> #(model, effect.none())
+    }
+    SetSpeed(value) -> case float.parse(value) {
+      Ok(rate) -> #(Model(..model, speed: rate), effect.from(fn(_) {
+        render.set_speed(rate)
+      }))
+      Error(_) -> case int.parse(value) {
+        Ok(n) -> {
+          let rate = int.to_float(n)
+          #(Model(..model, speed: rate), effect.from(fn(_) { render.set_speed(rate) }))
+        }
+        Error(_) -> #(model, effect.none())
       }
+    }
+    ResetClock -> #(model, effect.from(fn(_) { render.reset_clock() }))
+    SelectDrawing("") -> {
+      let name = string.trim(data.prompt_drawing_name())
+      case name {
+        "" -> #(Model(..model, select_generation: model.select_generation + 1), effect.none())
+        _ -> open_drawing(model, data.create(model.library, name, default_code))
+      }
+    }
+    SelectDrawing(name) -> open_drawing(model, data.select(model.library, name))
   }
 }
 
@@ -118,10 +199,55 @@ pub fn view(model: Model) -> Element(Msg) {
 }
 
 fn view_anim(model: Model) -> Element(Msg) {
-  html.div([attr.class("canvas-area")], [
-    view_reveal_code(model),
-    html.pre([attr.class("output")], [html.text(model.output)]),
+  html.div([attr.class("animation-col")], [
+    html.div([attr.class("control-panel")], [
+      html.label([], [html.text("Drawing"), keyed.div([], [#(int.to_string(model.select_generation), view_library(model))])]),
+      html.label([], [
+        html.text("Shape: " <> int.to_string(model.shape_slider)),
+        html.input([
+          attr.type_("range"), attr.attribute("min", "0"),
+          attr.attribute("max", "100"), attr.attribute("step", "1"),
+          attr.value(int.to_string(model.shape_slider)),
+          attr.attribute("data-test-id", "shape-slider"),
+          event.on_input(SetShape),
+          event.on_change(SetShape),
+        ]),
+      ]),
+      html.label([], [
+        html.text("Speed: " <> float.to_string(model.speed) <> "×"),
+        html.input([
+          attr.type_("range"), attr.attribute("min", "-3"),
+          attr.attribute("max", "3"), attr.attribute("step", "0.25"),
+          attr.value(float.to_string(model.speed)),
+          attr.attribute("data-test-id", "speed-slider"),
+          event.on_input(SetSpeed),
+          event.on_change(SetSpeed),
+        ]),
+      ]),
+      html.button([attr.class("icon-btn"), event.on_click(ResetClock)], [html.text("Reset")]),
+    ]),
+    html.div([attr.class("canvas-area")], [
+      view_reveal_code(model),
+      html.canvas([attr.id("animation-canvas"), attr.class("canvas")]),
+      case model.output {
+        "" -> element.none()
+        message -> html.pre([attr.class("drawing-error"), attr.attribute("role", "alert")], [html.text(message)])
+      },
+    ]),
   ])
+}
+
+fn view_library(model: Model) -> Element(Msg) {
+  html.select([
+    attr.attribute("data-test-id", "drawing-select"),
+    attr.value(model.library.selected),
+    event.on_change(SelectDrawing),
+  ], list.append(
+    list.map(model.library.drawings, fn(pair) {
+      html.option([attr.value(pair.0), attr.selected(pair.0 == model.library.selected)], pair.0)
+    }),
+    [html.option([attr.value("")], "+ New drawing…")],
+  ))
 }
 
 // The button that brings the code column back, overlaid on the top-left of the
