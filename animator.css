@@ -181,3 +181,12 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   height: min(100cqw, 100cqh);
 }
 
+
+
+/* Phase 2: animation controls and error overlay. */
+.animation-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.control-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 14px; background: #1a1a3e; border-bottom: 1px solid #3a3a5e; }
+.control-panel label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; min-width: 0; }
+.control-panel select { max-width: 200px; color: #d4c5a0; background: #2a2a4a; border: 1px solid #4a4a8a; border-radius: 4px; padding: 4px; }
+.control-panel input[type=range] { width: 130px; accent-color: #89ddff; }
+.drawing-error { position: absolute; left: 12px; right: 12px; bottom: 12px; max-height: 45%; overflow: auto; padding: 12px; background: #291c30; color: #ffd0c8; border: 1px solid #9b5961; border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
