@@ -18,12 +18,14 @@ import lustre/element/html
 import lustre/element/keyed
 import lustre/event
 import parser
+import orbit
 import render
 import shape.{type Path}
 
 /// Your app's public address, once you've deployed it in Problem 13, such as
 /// "https://your-username.github.io/animator/".
-pub const public_url = ""
+/// Intended GitHub Pages address; verify after the first manual deployment.
+pub const public_url = "https://altr1643.github.io/animator/"
 
 /// Set to True if you would like your app's URL included in the course gallery.
 pub const include_app_in_gallery = False
@@ -60,6 +62,7 @@ pub type Msg {
   SetSpeed(String)
   SelectDrawing(String)
   ResetClock
+  OpenOrbit
 
   // Layout controls
   ToggleCode
@@ -167,6 +170,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       }
     }
     ResetClock -> #(model, effect.from(fn(_) { render.reset_clock() }))
+    OpenOrbit -> open_drawing(model, data.create(model.library, orbit.name, orbit.source))
     SelectDrawing("") -> {
       let name = string.trim(data.prompt_drawing_name())
       case name {
@@ -225,7 +229,9 @@ fn view_anim(model: Model) -> Element(Msg) {
         ]),
       ]),
       html.button([attr.class("icon-btn"), event.on_click(ResetClock)], [html.text("Reset")]),
+      html.button([attr.class("icon-btn orbit-button"), event.on_click(OpenOrbit)], [html.text("Orbit Studio")]),
     ]),
+    view_orbit_guide(),
     html.div([attr.class("canvas-area")], [
       view_reveal_code(model),
       html.canvas([attr.id("animation-canvas"), attr.class("canvas")]),
@@ -234,6 +240,18 @@ fn view_anim(model: Model) -> Element(Msg) {
         message -> html.pre([attr.class("drawing-error"), attr.attribute("role", "alert")], [html.text(message)])
       },
     ]),
+  ])
+}
+
+fn view_orbit_guide() -> Element(Msg) {
+  html.details([attr.class("orbit-guide")], [
+    html.summary([], [html.text("Orbit Studio · circles, arcs & color guide")]),
+    html.p([], [html.text("Open Orbit Studio for an editable demo. Changes save automatically; reopening keeps your edits. Shape spreads the rings, Reset replays, and negative Speed rewinds.")]),
+    html.pre([], [html.text("Circle(center, radius, color)\nArc(center, radius, angle, sweep, color)\nColorLine(start, end, color)\n\nPath(Circle(Point(0, 0), 120, 2), 0, 30, 4)")]),
+    html.p([], [html.text("Use integer values. Radius: 1–2000. Angles are degrees; 0 points right. Positive sweep turns clockwise; negative turns counterclockwise. Sweep: −360 to 360. Wrap every shape in Path(shape, start, end, thickness).")]),
+    html.div([attr.class("orbit-palette")], list.index_map(render.palette, fn(color, index) {
+      html.span([attr.style("border-color", color)], [html.text(int.to_string(index) <> " · " <> color)])
+    })),
   ])
 }
 

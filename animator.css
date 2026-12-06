@@ -190,3 +190,12 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
 .control-panel select { max-width: 200px; color: #d4c5a0; background: #2a2a4a; border: 1px solid #4a4a8a; border-radius: 4px; padding: 4px; }
 .control-panel input[type=range] { width: 130px; accent-color: #89ddff; }
 .drawing-error { position: absolute; left: 12px; right: 12px; bottom: 12px; max-height: 45%; overflow: auto; padding: 12px; background: #291c30; color: #ffd0c8; border: 1px solid #9b5961; border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Phase 3: the guide stays collapsible so the canvas retains its space. */
+.orbit-button { color: #c3a6ff; border-color: #7762a8; }
+.orbit-guide { padding: 9px 14px; background: #14142c; color: #d4d9ee; border-bottom: 1px solid #3a3a5e; font-size: 12px; max-height: 38vh; overflow: auto; }
+.orbit-guide summary { color: #c3a6ff; cursor: pointer; font-weight: 600; }
+.orbit-guide p { max-width: 75ch; line-height: 1.5; }
+.orbit-guide pre { color: #89ddff; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.orbit-palette { display: flex; gap: 6px; flex-wrap: wrap; padding-bottom: 5px; }
+.orbit-palette span { border-left: 4px solid; background: #24243e; padding: 4px 7px; font-family: monospace; }

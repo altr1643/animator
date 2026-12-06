@@ -11,6 +11,9 @@ pub type Point {
 
 pub type Shape {
   Line(start: Point, end: Point)
+  Circle(center: Point, radius: Float, color: Int)
+  Arc(center: Point, radius: Float, angle: Float, sweep: Float, color: Int)
+  ColorLine(start: Point, end: Point, color: Int)
 }
 
 pub type Path {
